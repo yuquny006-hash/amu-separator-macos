@@ -1026,6 +1026,30 @@ def run_separation(input_path, output_dir, mode="four", device="cuda", fmt="wav"
                                          with_no_vocals)
         if not used_api:
             print("[separate_core] API 路径失败，回退 CLI：", api_err, file=sys.stderr)
+            # 加载失败兜底（2026-12-04 Windows 本机实测复现，Mac 同理）：
+            # demucs 加载音频先走 sphn(miniaudio)，对损坏的 mp3 / 不支持的
+            # m4a、mp4 容器会拒读；回退 ffmpeg 路径时第一步要跑 **ffprobe**
+            # （探测流信息），而发布包只带 ffmpeg 不带 ffprobe →
+            # FileNotFoundError 被包装成误导性的「FFmpeg is not installed」。
+            # 兜底：先用包内 ffmpeg 把输入转成 wav（ffmpeg 对损坏流自带容错，
+            # 而 wav sphn 必定能读），再重试一次分离。
+            if api_err and ("LoadAudioError" in api_err
+                            or "FFmpeg is not installed" in api_err
+                            or "malformed stream" in api_err):
+                wav_alt = input_path + ".loadfix.wav"
+                if (not input_path.lower().endswith(".wav")
+                        and not os.path.exists(wav_alt)):
+                    ff = find_ffmpeg()
+                    if ff:
+                        rc = subprocess.run(
+                            [ff, "-y", "-loglevel", "error", "-i", input_path,
+                             wav_alt], capture_output=True, text=True)
+                        if rc.returncode == 0 and os.path.isfile(wav_alt):
+                            print("[separate_core] 原始文件解码失败，已转 wav 重试",
+                                  file=sys.stderr)
+                            used_api, api_err = _run_via_api(
+                                wav_alt, outdir, demucs_model, cfg,
+                                device, fmt, shifts_v, overlap_v, with_no_vocals)
     if not used_api:
         ok, err = _run_via_cli(input_path, output_dir, demucs_model, cfg,
                                device, fmt, shifts_v, overlap_v)
