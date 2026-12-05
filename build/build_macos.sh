@@ -156,5 +156,12 @@ chmod -R a-w "$APP"
 "$PY" build/native_smoke.py "$APP" dist/native-smoke-arm64.json
 chmod -R u+w "$APP"
 cp build/使用说明.txt dist/使用说明.txt
+# 打包前自检：ffprobe 必须仍在 app/bin（防签名后、打包前离线丢失，硬闸口）。
+if [ ! -x "$RES/app/bin/ffprobe" ]; then
+  echo "[build] FATAL: 打包前 ffprobe 不在 app/bin（ditto 前自检失败）" >&2
+  ls -la "$RES/app/bin/" >&2
+  exit 1
+fi
+echo "[build] 打包前自检 OK: app/bin = $(ls "$RES/app/bin/" | tr '\n' ' ')"
 ditto -c -k --sequesterRsrc --keepParent "$APP" dist/AmuMusic-macOS-AppleSilicon.zip
 (cd dist && shasum -a 256 AmuMusic-macOS-AppleSilicon.zip > SHA256.txt)

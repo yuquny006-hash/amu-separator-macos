@@ -160,5 +160,13 @@ chmod -R a-w "$APP"
 "$PY" build/native_smoke.py "$APP" dist/native-smoke-intel.json
 chmod -R u+w "$APP"
 cp build/使用说明_Intel.txt dist/instructions-intel.txt
+# 打包前自检：ffprobe 必须仍在 app/bin（02:37 Intel run 曾在签名后、
+# 打包前离线丢失 ffprobe，这里放一个硬闸口，再丢就拒绝出包并留下证据）。
+if [ ! -x "$RES/app/bin/ffprobe" ]; then
+  echo "[build] FATAL: 打包前 ffprobe 不在 app/bin（ditto 前自检失败）" >&2
+  ls -la "$RES/app/bin/" >&2
+  exit 1
+fi
+echo "[build] 打包前自检 OK: app/bin = $(ls "$RES/app/bin/" | tr '\n' ' ')"
 ditto -c -k --sequesterRsrc --keepParent "$APP" dist/AmuMusic-macOS-Intel.zip
 (cd dist && shasum -a 256 AmuMusic-macOS-Intel.zip > SHA256.txt)
